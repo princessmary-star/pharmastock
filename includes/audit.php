@@ -25,17 +25,18 @@ function raise_alert(string $type, string $details, ?string $username = null): v
 }
 
 // Many failed logins from one IP in 10 minutes (even across different usernames) = brute force.
-function check_ip_bruteforce(): void
+function check_ip_bruteforce(): bool
 {
     $pdo = db();
     $st = $pdo->prepare("SELECT COUNT(*) FROM audit_log WHERE action='LOGIN_FAILED' AND ip_address=? AND created_at > (NOW() - INTERVAL 10 MINUTE)");
     $st->execute([client_ip()]);
-    if ((int)$st->fetchColumn() < IP_ALERT_THRESHOLD) {
-        return;
-    }
+    $limited = (int)$st->fetchColumn() >= IP_ALERT_THRESHOLD;
+    if (!$limited) return false;
+
     $st = $pdo->prepare("SELECT COUNT(*) FROM security_alerts WHERE alert_type='BRUTE_FORCE' AND ip_address=? AND created_at > (NOW() - INTERVAL 10 MINUTE)");
     $st->execute([client_ip()]);
     if ((int)$st->fetchColumn() === 0) {
         raise_alert('BRUTE_FORCE', 'Repeated failed logins from this IP address within 10 minutes.');
     }
+    return true;
 }

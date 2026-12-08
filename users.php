@@ -9,7 +9,7 @@ $form = ['username' => '', 'full_name' => '', 'role' => 'staff'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
-    $action = post_str('action', 10);
+    $action = post_str('action', 20);
 
     if ($action === 'create') {
         $form['username']  = post_str('username', 30);
@@ -34,12 +34,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: users.php');
             exit;
         }
-    } elseif (in_array($action, ['unlock', 'toggle'], true)) {
+    } elseif (in_array($action, ['reset_password', 'unlock', 'toggle'], true)) {
         $uid = (int)($_POST['id'] ?? 0);
         $st = $pdo->prepare('SELECT username, is_active FROM users WHERE id = ?');
         $st->execute([$uid]);
         if ($t = $st->fetch()) {
-            if ($action === 'unlock') {
+            if ($action === 'reset_password') {
+                do {
+                    $temporaryPassword = bin2hex(random_bytes(6)) . 'Aa1!';
+                } while (stripos($temporaryPassword, $t['username']) !== false || password_errors($temporaryPassword, $t['username']));
+                $hash = password_hash($temporaryPassword, PASSWORD_DEFAULT);
+                $pdo->prepare('UPDATE users SET password_hash = ?, must_change = 1, failed_attempts = 0, locked_until = NULL WHERE id = ?')
+                    ->execute([$hash, $uid]);
+                audit_log('USER_PASSWORD_RESET', "Reset password for '{$t['username']}'.");
+                flash('ok', "Temporary password for {$t['username']}: $temporaryPassword. Share it securely; they must change it at next login.");
+            } elseif ($action === 'unlock') {
                 $pdo->prepare('UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = ?')->execute([$uid]);
                 audit_log('USER_UNLOCK', "Unlocked account '{$t['username']}'.");
                 flash('ok', 'Account unlocked.');
@@ -57,8 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$users = $pdo->query('SELECT id, username, full_name, role, is_active, failed_attempts, last_login,
-                      (locked_until IS NOT NULL AND locked_until > NOW()) AS is_locked FROM users ORDER BY id')->fetchAll();
+$users = $pdo->query('SELECT id, username, full_name, role, is_active, failed_attempts, locked_until, last_login FROM users ORDER BY id')->fetchAll();
 $page_title = 'Users';
 require __DIR__ . '/includes/header.php';
 ?>
@@ -79,12 +87,15 @@ require __DIR__ . '/includes/header.php';
                 <td><?= h($r['username']) ?></td>
                 <td><?= h($r['full_name']) ?></td>
                 <td><?= h($r['role']) ?></td>
-                <td><?php if ($r['is_locked']): ?><span class="badge bad">locked</span><?php elseif (!$r['is_active']): ?><span class="badge warn">inactive</span><?php else: ?><span class="badge ok">active</span><?php endif; ?></td>
+                <td><?php if (!$r['is_active']): ?><span class="badge warn">inactive</span><?php else: ?><span class="badge ok">active</span><?php endif; ?><?php if ((int)$r['failed_attempts'] > 0): ?> <small class="muted"><?= (int)$r['failed_attempts'] ?> failed attempts</small><?php endif; ?></td>
                 <td><?= h($r['last_login'] ?? 'never') ?></td>
                 <td class="actions">
-                    <?php if ($r['is_locked'] || $r['failed_attempts'] > 0): ?>
+                    <?php if ($r['locked_until'] !== null || $r['failed_attempts'] > 0): ?>
                         <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="unlock"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn small">Unlock</button></form>
                     <?php endif; ?>
+                    <form method="post" class="inline" data-confirm="Generate a temporary password for this user?">
+                        <?= csrf_field() ?><input type="hidden" name="action" value="reset_password"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn small">Reset password</button>
+                    </form>
                     <?php if ((int)$r['id'] !== (int)$me['id']): ?>
                         <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn small"><?= $r['is_active'] ? 'Deactivate' : 'Activate' ?></button></form>
                     <?php endif; ?>

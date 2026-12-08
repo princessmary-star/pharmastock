@@ -26,18 +26,31 @@ CREATE TABLE IF NOT EXISTS medicines (
   expiry_date DATE NOT NULL,
   supplier_name VARCHAR(100) NULL,
   supplier_contact_enc TEXT NULL,                 -- AES-256-GCM encrypted
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS medicine_batches (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  medicine_id INT UNSIGNED NOT NULL,
+  expiry_date DATE NOT NULL,
+  quantity INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (medicine_id, expiry_date),
+  FOREIGN KEY (medicine_id) REFERENCES medicines(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS stock_movements (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   medicine_id INT UNSIGNED NOT NULL,
+  batch_id INT UNSIGNED NULL,
   user_id INT UNSIGNED NULL,
   movement ENUM('IN','OUT') NOT NULL,
   quantity INT UNSIGNED NOT NULL,
   remarks VARCHAR(200) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (medicine_id) REFERENCES medicines(id) ON DELETE CASCADE,
+  FOREIGN KEY (batch_id) REFERENCES medicine_batches(id) ON DELETE SET NULL,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 

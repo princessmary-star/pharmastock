@@ -3,6 +3,10 @@ require_once __DIR__ . '/audit.php';
 
 function send_security_headers(): void
 {
+    if (APP_ENV === 'production' && (empty($_SERVER['HTTPS']) || strtolower((string)$_SERVER['HTTPS']) === 'off')) {
+        http_response_code(403);
+        exit('HTTPS is required.');
+    }
     header('X-Frame-Options: DENY');
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: same-origin');
@@ -21,7 +25,7 @@ function start_secure_session(): void
         'path' => '/',
         'httponly' => true,
         'samesite' => 'Strict',
-        'secure' => !empty($_SERVER['HTTPS']),
+        'secure' => APP_ENV === 'production' || !empty($_SERVER['HTTPS']),
     ]);
     session_start();
 
@@ -130,6 +134,7 @@ function require_role(string ...$roles): void
 function password_errors(string $pw, string $username = ''): array
 {
     $e = [];
+    if (preg_match('/[^\x20-\x7E]/', $pw))  $e[] = 'printable ASCII characters only (emojis and other Unicode characters are not allowed)';
     if (strlen($pw) < 8)                       $e[] = 'at least 8 characters';
     if (strlen($pw) > 72)                      $e[] = 'at most 72 characters';
     if (!preg_match('/[A-Z]/', $pw))           $e[] = 'one uppercase letter';

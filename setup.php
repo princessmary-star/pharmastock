@@ -12,6 +12,7 @@ $ins->execute(['admin', 'Pharmacy Admin', password_hash('Admin@12345', PASSWORD_
 $ins->execute(['staff', 'Pharmacy Staff', password_hash('Staff@12345', PASSWORD_DEFAULT), 'staff']);
 
 $med = $pdo->prepare('INSERT INTO medicines (name, generic_name, category, unit, quantity, reorder_level, expiry_date, supplier_name) VALUES (?,?,?,?,?,?,?,?)');
+$batch = $pdo->prepare('INSERT INTO medicine_batches (medicine_id, expiry_date, quantity) VALUES (?,?,?)');
 $samples = [
     ['Biogesic 500mg', 'Paracetamol', 'Analgesic', 'tablet', 240, 100, '+10 months', 'Unilab Distribution'],
     ['Amoxil 500mg', 'Amoxicillin', 'Antibiotic', 'capsule', 60, 80, '+6 months', 'Mercury Supply'],
@@ -20,7 +21,9 @@ $samples = [
     ['Vitamin C 500mg', 'Ascorbic acid', 'Vitamin/Supplement', 'tablet', 300, 100, '-1 month', 'HealthPlus Trading'],
 ];
 foreach ($samples as $s) {
-    $med->execute([$s[0], $s[1], $s[2], $s[3], $s[4], $s[5], date('Y-m-d', strtotime($s[6])), $s[7]]);
+    $expiry = date('Y-m-d', strtotime($s[6]));
+    $med->execute([$s[0], $s[1], $s[2], $s[3], $s[4], $s[5], $expiry, $s[7]]);
+    $batch->execute([(int)$pdo->lastInsertId(), $expiry, $s[4]]);
 }
 audit_log('SETUP', 'Created test accounts and sample medicines.', null, 'setup');
 echo "Setup complete.\nadmin / Admin@12345\nstaff / Staff@12345\nNow DELETE setup.php.\n";

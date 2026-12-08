@@ -35,7 +35,7 @@ $page_title = 'Backup';
 require __DIR__ . '/includes/header.php';
 ?>
 <h1>Backup &amp; restore</h1>
-<p class="muted">Backups are saved in the <code>backups/</code> folder and encrypted with AES-256. Copy the latest file to a flash drive or cloud storage.</p>
+<p class="muted">Backups are saved in the <code>backups/</code> folder and encrypted with AES-256. Copy the latest file to a flash drive or cloud storage. Restoring replaces application data but preserves the current audit log.</p>
 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="create"><button class="btn">Create backup now</button></form>
 
 <div class="card scroll"><h2>Available backups</h2>
@@ -44,7 +44,7 @@ require __DIR__ . '/includes/header.php';
 <tr><td><?= h($f['name']) ?></td><td><?= number_format($f['size'] / 1024, 1) ?> KB</td><td><?= h(date('Y-m-d H:i:s', $f['time'])) ?></td>
 <td class="actions">
   <a class="btn small" href="backup_download.php?f=<?= h(urlencode($f['name'])) ?>">Download</a>
-  <form method="post" class="inline" data-confirm="Restore this backup? All current data will be replaced.">
+  <form method="post" class="inline" data-confirm="Restore this backup? Current application data will be replaced, but the audit log will be kept.">
     <?= csrf_field() ?><input type="hidden" name="action" value="restore"><input type="hidden" name="file" value="<?= h($f['name']) ?>">
     <label class="check"><input type="checkbox" name="confirm" value="1"> I understand</label>
     <button class="btn small danger">Restore</button></form>

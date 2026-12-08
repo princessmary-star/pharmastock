@@ -4,12 +4,12 @@ require_login();
 $pdo = db();
 $u = current_user();
 
-$total   = (int)$pdo->query('SELECT COUNT(*) FROM medicines')->fetchColumn();
-$lowN    = (int)$pdo->query('SELECT COUNT(*) FROM medicines WHERE quantity <= reorder_level')->fetchColumn();
-$expiredN = (int)$pdo->query('SELECT COUNT(*) FROM medicines WHERE expiry_date < CURDATE()')->fetchColumn();
-$soonN   = (int)$pdo->query('SELECT COUNT(*) FROM medicines WHERE expiry_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 30 DAY)')->fetchColumn();
-$low  = $pdo->query('SELECT name, quantity, reorder_level, unit FROM medicines WHERE quantity <= reorder_level ORDER BY quantity LIMIT 8')->fetchAll();
-$soon = $pdo->query('SELECT name, expiry_date, quantity FROM medicines WHERE expiry_date <= DATE_ADD(CURDATE(), INTERVAL 30 DAY) ORDER BY expiry_date LIMIT 8')->fetchAll();
+$total   = (int)$pdo->query('SELECT COUNT(*) FROM medicines WHERE is_active = 1')->fetchColumn();
+$lowN    = (int)$pdo->query('SELECT COUNT(*) FROM medicines WHERE is_active = 1 AND quantity <= reorder_level')->fetchColumn();
+$expiredN = (int)$pdo->query('SELECT COUNT(*) FROM medicine_batches b JOIN medicines m ON m.id = b.medicine_id WHERE m.is_active = 1 AND b.quantity > 0 AND b.expiry_date < CURDATE()')->fetchColumn();
+$soonN   = (int)$pdo->query('SELECT COUNT(*) FROM medicine_batches b JOIN medicines m ON m.id = b.medicine_id WHERE m.is_active = 1 AND b.quantity > 0 AND b.expiry_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 30 DAY)')->fetchColumn();
+$low  = $pdo->query('SELECT name, quantity, reorder_level, unit FROM medicines WHERE is_active = 1 AND quantity <= reorder_level ORDER BY quantity LIMIT 8')->fetchAll();
+$soon = $pdo->query('SELECT m.name, b.expiry_date, b.quantity FROM medicine_batches b JOIN medicines m ON m.id = b.medicine_id WHERE m.is_active = 1 AND b.quantity > 0 AND b.expiry_date <= DATE_ADD(CURDATE(), INTERVAL 30 DAY) ORDER BY b.expiry_date LIMIT 8')->fetchAll();
 
 $page_title = 'Dashboard';
 require __DIR__ . '/includes/header.php';

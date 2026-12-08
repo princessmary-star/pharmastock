@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/security.php';
 
-const BACKUP_TABLES = ['users', 'medicines', 'stock_movements', 'audit_log', 'security_alerts'];
+const BACKUP_TABLES = ['users', 'medicines', 'medicine_batches', 'stock_movements', 'audit_log', 'security_alerts'];
 
 // Feature 7: backup. Dumps every table to JSON, then encrypts the whole file with AES-256-GCM.
 function make_backup(): string
@@ -43,13 +43,20 @@ function restore_backup(string $name): void
     if (!is_array($dump) || empty($dump['tables'])) {
         throw new RuntimeException('Backup is unreadable or was tampered with.');
     }
+    $legacyBatchFormat = !isset($dump['tables']['medicine_batches']);
+    foreach (BACKUP_TABLES as $t) {
+        if ($legacyBatchFormat && $t === 'medicine_batches') continue;
+        if (!isset($dump['tables'][$t]['create'], $dump['tables'][$t]['rows'])) {
+            throw new RuntimeException("Table $t is missing in the backup.");
+        }
+    }
+
     $pdo = db();
     $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
     try {
         foreach (BACKUP_TABLES as $t) {
-            if (!isset($dump['tables'][$t])) {
-                throw new RuntimeException("Table $t is missing in the backup.");
-            }
+            if ($t === 'audit_log') continue;
+            if ($legacyBatchFormat && $t === 'medicine_batches') continue;
             $pdo->exec("DROP TABLE IF EXISTS `$t`");
             $pdo->exec($dump['tables'][$t]['create']);
             foreach ($dump['tables'][$t]['rows'] as $row) {
@@ -62,6 +69,26 @@ function restore_backup(string $name): void
                 $sql = "INSERT INTO `$t` (`" . implode('`,`', $cols) . '`) VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')';
                 $pdo->prepare($sql)->execute(array_values($row));
             }
+        }
+        if ($legacyBatchFormat) {
+            $st = $pdo->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+            foreach (['supplier_contact_enc' => 'TEXT NULL', 'is_active' => 'TINYINT(1) NOT NULL DEFAULT 1'] as $column => $definition) {
+                $st->execute([DB_NAME, 'medicines', $column]);
+                if (!(int)$st->fetchColumn()) {
+                    $pdo->exec("ALTER TABLE medicines ADD COLUMN `$column` $definition");
+                }
+            }
+            $pdo->exec('CREATE TABLE medicine_batches (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                medicine_id INT UNSIGNED NOT NULL,
+                expiry_date DATE NOT NULL,
+                quantity INT UNSIGNED NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX (medicine_id, expiry_date),
+                FOREIGN KEY (medicine_id) REFERENCES medicines(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB');
+            $pdo->exec('INSERT INTO medicine_batches (medicine_id, expiry_date, quantity) SELECT id, expiry_date, quantity FROM medicines WHERE quantity > 0');
+            $pdo->exec('ALTER TABLE stock_movements ADD COLUMN batch_id INT UNSIGNED NULL, ADD CONSTRAINT fk_stock_movements_batch FOREIGN KEY (batch_id) REFERENCES medicine_batches(id) ON DELETE SET NULL');
         }
     } finally {
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');

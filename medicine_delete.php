@@ -6,12 +6,14 @@ require_role('admin');
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $id = (int)($_POST['id'] ?? 0);
-    $st = db()->prepare('SELECT name FROM medicines WHERE id = ?');
+    $action = post_str('action', 10);
+    $st = db()->prepare('SELECT name, is_active FROM medicines WHERE id = ?');
     $st->execute([$id]);
-    if ($name = $st->fetchColumn()) {
-        db()->prepare('DELETE FROM medicines WHERE id = ?')->execute([$id]);
-        audit_log('MEDICINE_DELETE', "Deleted medicine #$id ($name).");
-        flash('ok', 'Medicine deleted.');
+    if ($medicine = $st->fetch()) {
+        $active = $action === 'restore' ? 1 : 0;
+        db()->prepare('UPDATE medicines SET is_active = ? WHERE id = ?')->execute([$active, $id]);
+        audit_log($active ? 'MEDICINE_RESTORE' : 'MEDICINE_ARCHIVE', ($active ? 'Restored' : 'Archived') . " medicine #$id ({$medicine['name']}).");
+        flash('ok', $active ? 'Medicine restored.' : 'Medicine archived. Its stock and history were retained.');
     }
 }
 header('Location: medicines.php');

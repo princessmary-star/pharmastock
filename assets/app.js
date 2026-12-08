@@ -14,6 +14,7 @@
         [/[a-z]/.test(v), "lowercase"],
         [/\d/.test(v), "number"],
         [/[^A-Za-z0-9]/.test(v), "special character"],
+        [/^[\x20-\x7E]*$/.test(v), "ASCII characters only (no emoji or Unicode)"],
       ];
       checks.forEach(function (c) {
         if (c[0]) {
@@ -24,7 +25,7 @@
       });
       meter.className = "meter s" + score;
       text.textContent =
-        score === 5 ? "Strong password" : "Still needs: " + missing.join(", ");
+        score === 6 ? "Strong password" : "Still needs: " + missing.join(", ");
     });
   }
   document.querySelectorAll("form[data-confirm]").forEach(function (f) {
