@@ -1,42 +1,77 @@
 <?php
-// Page layout top. Each page sets $page_title before including this file.
-$u = current_user();
-$unread = 0;
-if ($u && $u['role'] === 'admin') {
-    $unread = (int)db()->query('SELECT COUNT(*) FROM security_alerts WHERE is_read = 0')->fetchColumn();
+require_once __DIR__ . '/security.php';
+
+// Hash used so a wrong username takes the same time as a wrong password.
+const DUMMY_HASH = '$2y$10$esloY2RVbFajMYRh8jMJu.5Ca.jDocWSrsxwZbZbFfViPXLlbc24G';
+
+/** Returns ['ok'=>bool, 'error'=>string, 'user'=>array|null] */
+function attempt_login(string $username, string $password): array
+{
+    $pdo = db();
+    $st = $pdo->prepare('SELECT *, (locked_until IS NOT NULL AND locked_until > NOW()) AS is_locked,
+                                GREATEST(1, CEIL(TIMESTAMPDIFF(SECOND, NOW(), locked_until) / 60)) AS minutes_left
+                         FROM users WHERE username = ? LIMIT 1');
+    $st->execute([$username]);
+    $user = $st->fetch();
+    $generic = 'Invalid username or password.';
+
+    if (!$user) {
+        password_verify($password, DUMMY_HASH);
+        return fail_login($username, null, $generic);
+    }
+
+    if ($user['locked_until'] !== null && !$user['is_locked']) {
+        $pdo->prepare('UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = ?')->execute([$user['id']]);
+        $user['failed_attempts'] = 0;
+    }
+
+    if ($user['is_locked']) {
+        audit_log('LOGIN_BLOCKED', 'Login attempt while account is locked.', (int)$user['id'], $user['username']);
+        return [
+            'ok' => false,
+            'user' => null,
+            'error' => 'This account is locked after too many wrong passwords. Try again in about ' . (int)$user['minutes_left'] . ' minute(s) or ask the Admin to unlock it.'
+        ];
+    }
+    if (!$user['is_active']) {
+        password_verify($password, DUMMY_HASH);
+        return fail_login($username, (int)$user['id'], $generic);
+    }
+
+    if (password_verify($password, $user['password_hash'])) {
+        $pdo->prepare('UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login = NOW() WHERE id = ?')->execute([$user['id']]);
+        if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
+            $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $user['id']]);
+        }
+        return ['ok' => true, 'user' => $user, 'error' => ''];
+    }
+
+    $attempts = (int)$user['failed_attempts'] + 1;
+    if ($attempts >= MAX_FAILED_ATTEMPTS) {
+        $pdo->prepare('UPDATE users SET failed_attempts = ?, locked_until = DATE_ADD(NOW(), INTERVAL ? MINUTE) WHERE id = ?')
+            ->execute([$attempts, LOCK_MINUTES, $user['id']]);
+        audit_log('ACCOUNT_LOCKED', 'Locked for ' . LOCK_MINUTES . " minutes after $attempts failed logins.", (int)$user['id'], $user['username']);
+    } else {
+        $pdo->prepare('UPDATE users SET failed_attempts = ? WHERE id = ?')->execute([$attempts, $user['id']]);
+    }
+    return fail_login($username, (int)$user['id'], $generic);
 }
-$flash = $_SESSION['flash'] ?? null;
-unset($_SESSION['flash']);
-?>
-<!doctype html>
-<html lang="en">
 
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= h($page_title ?? 'PharmaStock') ?> - PharmaStock</title>
-    <link rel="stylesheet" href="assets/style.css">
-</head>
+function fail_login(string $username, ?int $uid, string $msg): array
+{
+    audit_log('LOGIN_FAILED', 'Wrong username or password.', $uid, mb_substr($username, 0, 30));
+    check_ip_bruteforce();
+    return ['ok' => false, 'user' => null, 'error' => $msg];
+}
 
-<body>
-    <?php if ($u): ?>
-        <header class="topbar">
-            <div class="brand">PharmaStock</div>
-            <nav>
-                <a href="dashboard.php">Dashboard</a>
-                <a href="medicines.php">Medicines</a>
-                <a href="stock.php">Stock In/Out</a>
-                <?php if ($u['role'] === 'admin'): ?>
-                    <a href="users.php">Users</a>
-                    <a href="audit_view.php">Audit &amp; Alerts<?php if ($unread): ?> <span class="badge bad"><?= $unread ?></span><?php endif; ?></a>
-                    <a href="backup.php">Backup</a>
-                <?php endif; ?>
-            </nav>
-            <div class="who">
-                <a href="change_password.php"><?= h($u['full_name']) ?> (<?= h($u['role']) ?>)</a>
-                <form method="post" action="logout.php" class="inline"><?= csrf_field() ?><button class="btn small">Log out</button></form>
-            </div>
-        </header>
-    <?php endif; ?>
-    <main class="container">
-        <?php if ($flash): ?><div class="alert <?= h($flash[0]) ?>"><?= h($flash[1]) ?></div><?php endif; ?>
+function login_user(array $user): void
+{
+    session_regenerate_id(true);
+    unset($_SESSION['csrf']);
+    $_SESSION['user_id'] = (int)$user['id'];
+    $_SESSION['username'] = $user['username'];
+    $_SESSION['full_name'] = $user['full_name'];
+    $_SESSION['role'] = $user['role'];
+    $_SESSION['must_change'] = (int)$user['must_change'];
+    audit_log('LOGIN_SUCCESS', 'Logged in.', (int)$user['id'], $user['username']);
+}
