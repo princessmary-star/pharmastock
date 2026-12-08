@@ -1,4 +1,3 @@
--- PharmaStock schema. Import in phpMyAdmin (Import tab) or run: mysql -u root < database.sql
 CREATE DATABASE IF NOT EXISTS pharmastock CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE pharmastock;
 
