@@ -23,6 +23,7 @@ unset($_SESSION['flash']);
     <?php if ($u['role'] === 'admin'): ?>
       <a href="users.php">Users</a>
       <a href="audit_view.php">Audit log</a>
+      <a href="backup.php">Backup</a>
     <?php endif; ?>
   </nav>
   <div class="who">
