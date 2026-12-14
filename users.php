@@ -66,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$users = $pdo->query('SELECT id, username, full_name, role, is_active, failed_attempts, locked_until, last_login FROM users ORDER BY id')->fetchAll();
+$users = $pdo->query('SELECT id, username, full_name, role, is_active, failed_attempts, locked_until, locked_until > NOW() AS account_locked, last_login FROM users ORDER BY id')->fetchAll();
 $page_title = 'Users';
 require __DIR__ . '/includes/header.php';
 ?>
@@ -87,7 +87,7 @@ require __DIR__ . '/includes/header.php';
                 <td><?= h($r['username']) ?></td>
                 <td><?= h($r['full_name']) ?></td>
                 <td><?= h($r['role']) ?></td>
-                <td><?php if (!$r['is_active']): ?><span class="badge warn">inactive</span><?php else: ?><span class="badge ok">active</span><?php endif; ?><?php if ((int)$r['failed_attempts'] > 0): ?> <small class="muted"><?= (int)$r['failed_attempts'] ?> failed attempts</small><?php endif; ?></td>
+                <td><?php if (!$r['is_active']): ?><span class="badge warn">inactive</span><?php else: ?><span class="badge ok">active</span><?php endif; ?><?php if (!empty($r['account_locked'])): ?> <span class="badge bad">locked until <?= h($r['locked_until']) ?></span><?php endif; ?><?php if ((int)$r['failed_attempts'] > 0): ?> <small class="muted"><?= (int)$r['failed_attempts'] ?> failed attempts</small><?php endif; ?></td>
                 <td><?= h($r['last_login'] ?? 'never') ?></td>
                 <td class="actions">
                     <?php if ($r['locked_until'] !== null || $r['failed_attempts'] > 0): ?>

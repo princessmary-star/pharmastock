@@ -12,6 +12,8 @@ date_default_timezone_set(APP_TIMEZONE);
 // ---- Security settings ----
 define('SESSION_TIMEOUT', 600);       // idle seconds before auto logout (10 min)
 define('IP_ALERT_THRESHOLD', 5);      // failed logins from one IP in 10 min -> intrusion alert
+define('ACCOUNT_LOCK_THRESHOLD', 5);  // consecutive failed logins before locking an account
+define('ACCOUNT_LOCK_MINUTES', 10);   // duration of an account lock
 
 $appSecret = getenv('PHARMA_KEY');
 if (APP_ENV === 'production' && (!$appSecret || strlen($appSecret) < 32 || DB_USER === 'root' || DB_PASS === '')) {

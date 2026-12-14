@@ -42,6 +42,13 @@ A small web system for a neighborhood pharmacy. It tracks medicines, stock in an
 
 Accounts created by the Admin must change their temporary password at first login.
 
+## Login Lockout
+
+- Five consecutive incorrect passwords lock that user account for 10 minutes.
+- A correct login clears the failed-attempt counter; the next login after lock expiry clears it too.
+- Admins can also clear the account lock from the Users page.
+- Separately, five failed logins from the same IP within 10 minutes trigger a brute-force alert and temporarily block login attempts from that IP.
+
 ## Project Structure
 
 | File / Folder | Purpose |
