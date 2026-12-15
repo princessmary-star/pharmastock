@@ -48,6 +48,7 @@ Accounts created by the Admin must change their temporary password at first logi
 - A correct login clears the failed-attempt counter; the next login after lock expiry clears it too.
 - Admins can also clear the account lock from the Users page.
 - Separately, five failed logins from the same IP within 10 minutes trigger a brute-force alert and temporarily block login attempts from that IP.
+- When either lockout applies, the login page reports a temporary lockout instead of incorrectly saying the credentials are invalid. Wait 10 minutes before retrying.
 
 ## Project Structure
 

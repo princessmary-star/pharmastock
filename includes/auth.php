@@ -9,8 +9,9 @@ function attempt_login(string $username, string $password): array
 {
     $pdo = db();
     $generic = 'Invalid username or password.';
+    $temporarilyLocked = 'Sign-in is temporarily locked after too many failed attempts. Please wait 10 minutes before trying again.';
     if (check_ip_bruteforce()) {
-        return ['ok' => false, 'user' => null, 'error' => $generic];
+        return ['ok' => false, 'user' => null, 'error' => $temporarilyLocked];
     }
 
     $st = $pdo->prepare('SELECT *, (locked_until > NOW()) AS account_locked FROM users WHERE username = ? LIMIT 1');
@@ -41,7 +42,7 @@ function attempt_login(string $username, string $password): array
 
     if ((bool)$user['account_locked']) {
         password_verify($password, DUMMY_HASH);
-        return fail_login($username, (int)$user['id'], $generic);
+        return fail_login($username, (int)$user['id'], $temporarilyLocked);
     }
 
     if (password_verify($password, $user['password_hash'])) {
@@ -52,6 +53,7 @@ function attempt_login(string $username, string $password): array
         return ['ok' => true, 'user' => $user, 'error' => ''];
     }
 
+    $willLock = (int)$user['failed_attempts'] + 1 >= ACCOUNT_LOCK_THRESHOLD;
     $pdo->prepare(
         'UPDATE users
          SET locked_until = CASE
@@ -61,7 +63,7 @@ function attempt_login(string $username, string $password): array
              failed_attempts = failed_attempts + 1
          WHERE id = ?'
     )->execute([ACCOUNT_LOCK_THRESHOLD, ACCOUNT_LOCK_MINUTES, $user['id']]);
-    return fail_login($username, (int)$user['id'], $generic);
+    return fail_login($username, (int)$user['id'], $willLock ? $temporarilyLocked : $generic);
 }
 
 function fail_login(string $username, ?int $uid, string $msg): array
